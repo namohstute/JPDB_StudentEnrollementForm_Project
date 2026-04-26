@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Student Enrollment Form</title>
+
+    <!-- Bootstrap -->
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
+
+    <!-- jQuery -->
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+
+    <!-- JPDB -->
+    <script src="https://login2explore.com/jpdb/resources/js/0.0.3/jpdb-commons.js"></script>
+</head>
+
+<body onload="initForm()">
+
+<div class="container">
+    <h2 class="text-center">Student Enrollment Form</h2>
+
+    <form id="studentForm">
+
+        <div class="form-group">
+            <label>Roll No</label>
+            <input type="text" id="rollNo" class="form-control" onblur="checkRollNo()">
+        </div>
+
+        <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="name" class="form-control">
+        </div>
+
+        <div class="form-group">
+            <label>Class</label>
+            <input type="text" id="class" class="form-control">
+        </div>
+
+        <div class="form-group">
+            <label>Birth Date</label>
+            <input type="date" id="dob" class="form-control">
+        </div>
+
+        <div class="form-group">
+            <label>Address</label>
+            <input type="text" id="address" class="form-control">
+        </div>
+
+        <div class="form-group">
+            <label>Enrollment Date</label>
+            <input type="date" id="enrollDate" class="form-control">
+        </div>
+
+        <button type="button" id="saveBtn" class="btn btn-success" onclick="saveData()">Save</button>
+        <button type="button" id="updateBtn" class="btn btn-warning" onclick="updateData()">Update</button>
+        <button type="button" id="resetBtn" class="btn btn-danger" onclick="resetForm()">Reset</button>
+
+    </form>
+</div>
+
+<script>
+
+// ===== CONFIG =====
+var connToken = "90935259|-31949237321584372|90958511";
+var dbName = "SCHOOL-DB";
+var relName = "STUDENT-TABLE";
+var baseUrl = "http://api.login2explore.com:5577";
+var iml = "/api/iml";
+var irl = "/api/irl";
+
+// Stores rec_no of fetched record (required for UPDATE)
+var currentRecNo = "";
+
+// ===== INIT =====
+function initForm() {
+    resetForm();
+}
+
+// ===== RESET =====
+function resetForm() {
+    $("#studentForm")[0].reset();
+    currentRecNo = "";
+
+    $("#rollNo").prop("disabled", false);
+    $("#name, #class, #dob, #address, #enrollDate").prop("disabled", true);
+
+    $("#saveBtn, #updateBtn").prop("disabled", true);
+    $("#resetBtn").prop("disabled", false);
+
+    $("#rollNo").focus();
+}
+
+// ===== VALIDATION =====
+function validateForm() {
+    if ($("#rollNo").val() === "" ||
+        $("#name").val() === "" ||
+        $("#class").val() === "" ||
+        $("#dob").val() === "" ||
+        $("#address").val() === "" ||
+        $("#enrollDate").val() === "") {
+        alert("All fields are required!");
+        return false;
+    }
+    return true;
+}
+
+// ===== CHECK ROLL NO =====
+function checkRollNo() {
+
+    var roll = $("#rollNo").val().trim();
+    if (roll === "") return;
+
+    // Enable fields optimistically so user isn't blocked if DB is unreachable
+    $("#name, #class, #dob, #address, #enrollDate").prop("disabled", false);
+    $("#saveBtn, #resetBtn").prop("disabled", false);
+    $("#updateBtn").prop("disabled", true);
+    currentRecNo = "";
+
+    try {
+        var getReq = createGET_BY_KEYRequest(connToken, dbName, relName, JSON.stringify({"Roll-No": roll}));
+
+        jQuery.ajaxSetup({async: false});
+        var resJson = executeCommandAtGivenBaseUrl(getReq, baseUrl, irl);
+        jQuery.ajaxSetup({async: true});
+
+        var res = (typeof resJson === "string") ? JSON.parse(resJson) : resJson;
+
+        console.log("JPDB Response:", res); // Debug log
+
+        if (res.status === 400) {
+            // NOT FOUND — new student, allow Save
+            $("#saveBtn, #resetBtn").prop("disabled", false);
+            $("#updateBtn").prop("disabled", true);
+
+        } else if (res.status === 200) {
+            // FOUND — res.data is a string, parse it
+            var parsedData = (typeof res.data === "string") ? JSON.parse(res.data) : res.data;
+            currentRecNo = parsedData.rec_no;
+            var record = parsedData.record;
+
+            $("#name").val(record["Full-Name"]);
+            $("#class").val(record["Class"]);
+            $("#dob").val(record["Birth-Date"]);
+            $("#address").val(record["Address"]);
+            $("#enrollDate").val(record["Enrollment-Date"]);
+
+            $("#rollNo").prop("disabled", true);
+            $("#updateBtn, #resetBtn").prop("disabled", false);
+            $("#saveBtn").prop("disabled", true);
+        }
+    } catch (e) {
+        // DB unreachable — still allow user to fill form
+        console.warn("JPDB unreachable:", e);
+    }
+
+    $("#name").focus();
+}
+
+// ===== SAVE =====
+function saveData() {
+    if (!validateForm()) return;
+
+    var jsonStr = {
+        "Roll-No": $("#rollNo").val(),
+        "Full-Name": $("#name").val(),
+        "Class": $("#class").val(),
+        "Birth-Date": $("#dob").val(),
+        "Address": $("#address").val(),
+        "Enrollment-Date": $("#enrollDate").val()
+    };
+
+    var putReq = createPUTRequest(connToken, JSON.stringify(jsonStr), dbName, relName);
+
+    jQuery.ajaxSetup({async: false});
+    executeCommandAtGivenBaseUrl(putReq, baseUrl, iml);
+    jQuery.ajaxSetup({async: true});
+
+    alert("Student Saved Successfully!");
+    resetForm();
+}
+
+// ===== UPDATE =====
+function updateData() {
+    if (!validateForm()) return;
+
+    var jsonStr = {
+        "Roll-No": $("#rollNo").val(),
+        "Full-Name": $("#name").val(),
+        "Class": $("#class").val(),
+        "Birth-Date": $("#dob").val(),
+        "Address": $("#address").val(),
+        "Enrollment-Date": $("#enrollDate").val()
+    };
+
+    var updateReq = createUPDATERecordRequest(connToken, JSON.stringify(jsonStr), dbName, relName, currentRecNo);
+
+    jQuery.ajaxSetup({async: false});
+    executeCommandAtGivenBaseUrl(updateReq, baseUrl, iml);
+    jQuery.ajaxSetup({async: true});
+
+    alert("Student Updated Successfully!");
+    resetForm();
+}
+
+</script>
+
+</body>
+</html>
